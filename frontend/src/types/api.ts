@@ -181,6 +181,8 @@ export interface HardwareInfo {
 export interface Stats {
   version: string;
   counts: Counts;
+  directories_count?: number;
+  screenshots_paused?: boolean;
   trash_bytes?: number;
   screenshots: ScreenshotStats;
   cache: CacheInfo;
@@ -200,6 +202,7 @@ export interface AppSettings {
   auto_scan_enabled: boolean;
   scan_interval_minutes: number;
   scan_on_startup: boolean;
+  screenshots_paused: boolean;
   cache_limit_gb: number;
   exclude_dir_names: string[];
   hardware?: HardwareInfo;

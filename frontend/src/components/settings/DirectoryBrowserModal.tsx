@@ -53,7 +53,7 @@ export function DirectoryBrowserModal({
   const [error, setError] = useState<string | null>(null);
   const [selectedExcludes, setSelectedExcludes] = useState<Set<string>>(new Set());
   const [selectedPicks, setSelectedPicks] = useState<Map<string, string>>(new Map());
-  const [autoScan, setAutoScan] = useState(true);
+  const [autoScan, setAutoScan] = useState(false);
 
   const initialExcludedRef = useRef<readonly string[]>(initialExcluded ?? EMPTY_EXCLUDES);
   initialExcludedRef.current = initialExcluded ?? EMPTY_EXCLUDES;

@@ -105,6 +105,7 @@ class SettingsPatch(BaseModel):
     auto_scan_enabled: bool | None = None
     scan_interval_minutes: int | None = Field(default=None, ge=1, le=1440)
     scan_on_startup: bool | None = None
+    screenshots_paused: bool | None = None
     cache_limit_gb: int | None = Field(default=None, ge=0, le=10000)
     exclude_dir_names: list[str] | None = Field(default=None, max_length=200)
 

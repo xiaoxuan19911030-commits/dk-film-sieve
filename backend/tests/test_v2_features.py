@@ -585,3 +585,73 @@ def test_change_screenshot_cache_dir_and_migrate(monkeypatch, tmp_path):
             assert client.get(f"/api/media/screenshots/{mid}/0.webp").status_code == 200
     finally:
         db.close_thread_connection()
+
+
+def test_screenshots_paused_blocks_workers_until_resumed(monkeypatch, tmp_path):
+    data = tmp_path / "data"
+    media_root = tmp_path / "media"
+    video_dir = tmp_path / "videos"
+    data.mkdir()
+    media_root.mkdir()
+    video_dir.mkdir()
+    _make_sample_mp4(video_dir / "PausedDemo.mp4", duration=2.0)
+
+    monkeypatch.setattr(config, "DATA_DIR", data)
+    monkeypatch.setattr(config, "DB_PATH", data / "app.db")
+    monkeypatch.setattr(config, "SCREENSHOT_DIR", data / "screenshots")
+    monkeypatch.setattr(config, "LOG_DIR", data / "logs")
+    monkeypatch.setattr(config, "MEDIA_ROOT", media_root)
+    monkeypatch.setattr(config, "DESKTOP_MODE", True)
+    monkeypatch.setattr(config, "FFMPEG_BIN", FFMPEG or "ffmpeg")
+    monkeypatch.setattr(config, "FFPROBE_BIN", shutil.which("ffprobe") or "ffprobe")
+    monkeypatch.setenv("DK_INITIAL_PAUSED", "1")
+
+    db.set_db_path(data / "app.db")
+    db.init_db()
+    try:
+        with TestClient(app) as client:
+            st0 = client.get("/api/stats").json()
+            assert st0["screenshots_paused"] is True
+            assert st0["directories_count"] == 0
+
+            # 初始化暂停状态下，添加目录不自动触发截图
+            assert (
+                client.post(
+                    "/api/directories/batch",
+                    json={"items": [{"path": str(video_dir), "name": "视频"}], "auto_scan": False},
+                ).status_code
+                == 200
+            )
+            st1 = client.get("/api/stats").json()
+            assert st1["directories_count"] == 1
+            assert st1["counts"]["total"] == 0
+
+            # 手动触发扫描后，影片入库但因 screenshots_paused=True 仍处于 pending 且目录无截图文件
+            assert client.post("/api/scan", json={"mode": "full"}).status_code == 202
+            _wait_scan_done(client)
+            listed = client.get("/api/movies", params={"category": "unclassified"}).json()
+            assert len(listed["items"]) == 1
+            mid = listed["items"][0]["id"]
+            assert listed["items"][0]["screenshot_status"] == "pending"
+
+            time.sleep(0.5)
+            shot_dir = data / "screenshots" / str(mid)
+            assert not shot_dir.exists() or not any(shot_dir.iterdir())
+
+            # 点击「开始」解除暂停，后台 worker 立即唤醒并在设置 FFmpeg 可用时生成截图
+            res = client.patch("/api/settings", json={"screenshots_paused": False})
+            assert res.status_code == 200
+            assert res.json()["screenshots_paused"] is False
+            st2 = client.get("/api/stats").json()
+            assert st2["screenshots_paused"] is False
+            if FFMPEG:
+                ready = False
+                for _ in range(80):
+                    s = client.get(f"/api/movies/{mid}/screenshots").json()
+                    if s["status"] == "ready":
+                        ready = True
+                        break
+                    time.sleep(0.15)
+                assert ready
+    finally:
+        db.close_thread_connection()

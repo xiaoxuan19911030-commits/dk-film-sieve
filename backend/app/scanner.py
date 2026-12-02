@@ -389,7 +389,7 @@ class ScanManager:
             if finished_ts is not None:
                 self._last_scan_finish_ts = finished_ts
 
-        if settings.get("auto_scan_enabled"):
+        if settings.get("auto_scan_enabled") and not settings.get("screenshots_paused"):
             # 让 status() 在自动循环首次 tick 之前就能返回 next_scan_at。
             interval = self._interval_seconds(settings)
             self._auto_interval_used = interval
@@ -401,7 +401,11 @@ class ScanManager:
             self._next_scan_ts = base + interval
             self._next_scan_at = _iso_from_ts(self._next_scan_ts)
 
-        if settings.get("scan_on_startup") and not self._job_active():
+        if (
+            settings.get("scan_on_startup")
+            and not settings.get("screenshots_paused")
+            and not self._job_active()
+        ):
             try:
                 await self.start_scan("incremental")
             except Exception:
@@ -602,7 +606,7 @@ class ScanManager:
 
     async def _auto_tick(self) -> None:
         settings = await self._load_settings()
-        if not settings.get("auto_scan_enabled"):
+        if not settings.get("auto_scan_enabled") or settings.get("screenshots_paused"):
             self._next_scan_ts = None
             self._next_scan_at = None
             await self._sleep_or_wake(AUTO_DISABLED_POLL_SECONDS)

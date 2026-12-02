@@ -91,6 +91,24 @@ export function ScreenshotSection({ settings, onUpdate }: ScreenshotSectionProps
         </span>
       </div>
 
+      <div className="setting-row">
+        <div className="setting-row__label">
+          <span>后台自动生成截图</span>
+          <p className="field-hint">
+            关闭/暂停时不会在后台生成新截图，也不会触发定时扫描；适合先添加目录或调整截图缓存保存位置后再开始。
+          </p>
+        </div>
+        <div className="setting-row__control">
+          <input
+            type="checkbox"
+            className="switch"
+            checked={!settings.screenshots_paused}
+            onChange={(event) => onUpdate({ screenshots_paused: !event.target.checked })}
+            aria-label="后台自动生成截图"
+          />
+        </div>
+      </div>
+
       <div className="settings-columns">
         <SliderField
           label="展示墙图片大小"

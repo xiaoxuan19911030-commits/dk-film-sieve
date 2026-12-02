@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../../api/client';
 import { directoriesApi } from '../../api/directories';
 import { moviesApi } from '../../api/movies';
+import { scanApi } from '../../api/scan';
+import { settingsApi } from '../../api/settings';
 import { DEFAULT_QUEUE_FILTERS, useFilterQueue } from '../../context/FilterQueueContext';
 import { DEFAULT_DISPLAY_SIZE, useSettings } from '../../context/SettingsContext';
 import { useStats } from '../../context/StatsContext';
@@ -215,7 +217,7 @@ export function FilterPage({ category, onNavigate }: FilterPageProps) {
     lastUndoLabel,
     undoBusy,
   } = useFilterQueue();
-  const { settings, update: updateSettings } = useSettings();
+  const { settings, refresh: refreshSettings, update: updateSettings } = useSettings();
   const { stats, refresh: refreshStats } = useStats();
   const { desktopMode } = useAuth();
   const toast = useToast();
@@ -226,6 +228,7 @@ export function FilterPage({ category, onNavigate }: FilterPageProps) {
   const [directories, setDirectories] = useState<DirectoryItem[]>([]);
   const [dirBrowserOpen, setDirBrowserOpen] = useState(false);
   const [dirBatchBusy, setDirBatchBusy] = useState(false);
+  const [startingWork, setStartingWork] = useState(false);
   const [searchInput, setSearchInput] = useState(filters.q);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [videoPreview, setVideoPreview] = useState<{
@@ -282,7 +285,9 @@ export function FilterPage({ category, onNavigate }: FilterPageProps) {
         const resp = await directoriesApi.createBatch(picked, autoScan);
         if (resp.created.length > 0) {
           toast.success(
-            `已添加 ${resp.created.length} 个目录${resp.scan_started ? '并开始扫描，稍后点击刷新即可筛选' : ''}`,
+            resp.scan_started
+              ? `已添加 ${resp.created.length} 个目录并开始扫描`
+              : `已添加 ${resp.created.length} 个目录；确认全部设置后点击「开始扫描并生成截图」即可开始`,
           );
           setDirBrowserOpen(false);
           const listed = await directoriesApi.list();
@@ -895,6 +900,30 @@ export function FilterPage({ category, onNavigate }: FilterPageProps) {
   const categoryLabel = category === 'keep' ? '保留' : '未分类';
   const allCounts = counts ?? stats?.counts ?? null;
   const totalTracks = allCounts?.total ?? null;
+  const directoriesCount = stats?.directories_count ?? directories.length;
+  const screenshotsPaused = Boolean(settings?.screenshots_paused ?? stats?.screenshots_paused);
+
+  const handleStartWork = async (runScan: boolean) => {
+    if (startingWork) return;
+    setStartingWork(true);
+    try {
+      await settingsApi.patch({ screenshots_paused: false });
+      await refreshSettings();
+      if (runScan) {
+        await scanApi.start('incremental');
+        toast.success('已开始扫描媒体目录并在后台生成截图');
+      } else {
+        toast.success('已开始后台生成预览截图');
+      }
+      void refreshStats();
+      refresh();
+      reloadScreenshots();
+    } catch (err) {
+      toast.error(errorMessage(err, '启动扫描或截图失败'));
+    } finally {
+      setStartingWork(false);
+    }
+  };
 
   const initialLoading = session.loading && session.items.length === 0;
   const fatalError = session.error !== null && session.items.length === 0;
@@ -971,57 +1000,39 @@ export function FilterPage({ category, onNavigate }: FilterPageProps) {
       <div className="filter-page filter-page--center">
         {filterBar}
         {nothingInLibrary ? (
-          <>
+          directoriesCount > 0 ? (
             <EmptyState
-              title="媒体库中还没有影片"
+              title={
+                stats?.scan?.running
+                  ? '正在后台扫描媒体目录…'
+                  : `已配置 ${directoriesCount} 个媒体目录，准备就绪`
+              }
               description={
-                desktopMode
-                  ? '直接选择电脑上的任意影片文件夹，软件会自动扫描并生成预览图。'
-                  : '可以直接勾选已挂载的媒体目录一键导入并扫描，或前往设置页查看挂载与授权向导。'
+                stats?.scan?.running
+                  ? '扫描完成后影片会自动加入列表；你也可以稍等片刻后点击「刷新」。'
+                  : '可继续前往「设置」添加更多文件夹、排除子目录或更改截图保存盘符；全部设置妥当后，点击下方按钮开始扫描并生成截图。'
               }
               icon={<IconFolder size={30} />}
               actions={
                 <>
-                  {desktopMode && hasNativeFolderPicker() ? (
+                  {!stats?.scan?.running ? (
                     <button
                       type="button"
                       className="btn btn--primary"
-                      disabled={dirBatchBusy}
-                      onClick={() => {
-                        void (async () => {
-                          try {
-                            const paths = await pickNativeFolders();
-                            if (paths.length === 0) return;
-                            await handleQuickPickDirectories(
-                              paths.map((p) => ({ path: p, name: folderBasename(p) })),
-                              true,
-                            );
-                          } catch (err) {
-                            toast.error(errorMessage(err, '打开系统文件夹选择窗口失败'));
-                          }
-                        })();
-                      }}
+                      disabled={startingWork}
+                      onClick={() => void handleStartWork(true)}
                     >
-                      <IconPlus size={16} />
-                      选择本地影片文件夹
+                      {startingWork ? <Spinner size={16} /> : <IconPlay size={16} />}
+                      开始扫描并生成截图
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn--primary"
-                      onClick={() => setDirBrowserOpen(true)}
-                    >
-                      <IconPlus size={16} />
-                      一键添加媒体目录
-                    </button>
-                  )}
+                  ) : null}
                   <button
                     type="button"
                     className="btn btn--ghost"
                     onClick={() => onNavigate({ name: 'settings' })}
                   >
                     <IconSettings size={16} />
-                    {desktopMode ? '设置' : '设置与授权向导'}
+                    继续调整设置
                   </button>
                   <button type="button" className="btn btn--ghost" onClick={refresh}>
                     <IconRefresh size={16} />
@@ -1030,22 +1041,83 @@ export function FilterPage({ category, onNavigate }: FilterPageProps) {
                 </>
               }
             />
-            <DirectoryBrowserModal
-              open={dirBrowserOpen}
-              mode="pick"
-              busy={dirBatchBusy}
-              onClose={() => setDirBrowserOpen(false)}
-              onPickDirectories={handleQuickPickDirectories}
-              onOpenAuthGuide={
-                desktopMode
-                  ? undefined
-                  : () => {
-                      setDirBrowserOpen(false);
-                      onNavigate({ name: 'settings' });
-                    }
-              }
-            />
-          </>
+          ) : (
+            <>
+              <EmptyState
+                title="媒体库中还没有影片"
+                description={
+                  desktopMode
+                    ? '先选择一个或多个本地影片文件夹；全部设置好后再点击「开始扫描并生成截图」。'
+                    : '可以直接勾选已挂载的媒体目录一键导入，或前往设置页查看挂载与授权向导。'
+                }
+                icon={<IconFolder size={30} />}
+                actions={
+                  <>
+                    {desktopMode && hasNativeFolderPicker() ? (
+                      <button
+                        type="button"
+                        className="btn btn--primary"
+                        disabled={dirBatchBusy}
+                        onClick={() => {
+                          void (async () => {
+                            try {
+                              const paths = await pickNativeFolders();
+                              if (paths.length === 0) return;
+                              await handleQuickPickDirectories(
+                                paths.map((p) => ({ path: p, name: folderBasename(p) })),
+                                false,
+                              );
+                            } catch (err) {
+                              toast.error(errorMessage(err, '打开系统文件夹选择窗口失败'));
+                            }
+                          })();
+                        }}
+                      >
+                        <IconPlus size={16} />
+                        选择本地影片文件夹
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn--primary"
+                        onClick={() => setDirBrowserOpen(true)}
+                      >
+                        <IconPlus size={16} />
+                        一键添加媒体目录
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      onClick={() => onNavigate({ name: 'settings' })}
+                    >
+                      <IconSettings size={16} />
+                      {desktopMode ? '设置' : '设置与授权向导'}
+                    </button>
+                    <button type="button" className="btn btn--ghost" onClick={refresh}>
+                      <IconRefresh size={16} />
+                      刷新
+                    </button>
+                  </>
+                }
+              />
+              <DirectoryBrowserModal
+                open={dirBrowserOpen}
+                mode="pick"
+                busy={dirBatchBusy}
+                onClose={() => setDirBrowserOpen(false)}
+                onPickDirectories={handleQuickPickDirectories}
+                onOpenAuthGuide={
+                  desktopMode
+                    ? undefined
+                    : () => {
+                        setDirBrowserOpen(false);
+                        onNavigate({ name: 'settings' });
+                      }
+                }
+              />
+            </>
+          )
         ) : hasActiveFilters ? (
           <EmptyState
             title="当前筛选条件下没有影片"
@@ -1197,6 +1269,33 @@ export function FilterPage({ category, onNavigate }: FilterPageProps) {
   return (
     <div className={`filter-page${folderMode ? ' filter-page--folder-mode' : ''}`}>
       {filterBar}
+      {screenshotsPaused ? (
+        <div className="paused-banner" role="status">
+          <div className="paused-banner__text">
+            <strong>后台截图已暂停（待开始）</strong>
+            <span>请先确认设置中的媒体目录、截图数量和缓存保存盘符，准备就绪后点击右侧按钮开始。</span>
+          </div>
+          <div className="paused-banner__actions">
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => onNavigate({ name: 'settings' })}
+            >
+              <IconSettings size={13} />
+              去设置
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              disabled={startingWork}
+              onClick={() => void handleStartWork(false)}
+            >
+              {startingWork ? <Spinner size={13} /> : <IconPlay size={13} />}
+              开始生成截图
+            </button>
+          </div>
+        </div>
+      ) : null}
       {folderMode ? (
         <section className="folder-panel" aria-label="同文件夹批量筛选">
           <div className="folder-panel__head">

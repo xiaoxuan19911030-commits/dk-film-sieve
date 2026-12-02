@@ -790,6 +790,7 @@ class ScreenshotManager:
             cache["limit_bytes"] = self._cache_limit_bytes(settings)
             return {
                 "running": bool(self._running),
+                "paused": bool(settings.get("screenshots_paused", False)),
                 "ffmpeg_ok": bool(self._ffmpeg_ok),
                 "webp_supported": bool(self._webp_ok),
                 "concurrency": concurrency,
@@ -809,6 +810,7 @@ class ScreenshotManager:
             logger.exception("读取截图引擎状态失败")
             return {
                 "running": bool(self._running),
+                "paused": False,
                 "ffmpeg_ok": bool(self._ffmpeg_ok),
                 "webp_supported": bool(self._webp_ok),
                 "concurrency": 1,
@@ -911,12 +913,16 @@ class ScreenshotManager:
         """常驻 worker：按当前并发设置决定是否认领任务；异常不退出。"""
         while True:
             try:
+                settings = self._load_settings()
+                if settings.get("screenshots_paused"):
+                    await self._wait_for_work(IDLE_POLL_SECONDS)
+                    continue
                 if not await self._ensure_tools():
                     await self._wait_for_work(2.0)
                     continue
                 max_pool = max(1, int(self._pool_size or WORKER_POOL_SIZE))
                 limit = _clamp_int(
-                    self._load_settings().get("screenshot_concurrency"),
+                    settings.get("screenshot_concurrency"),
                     1,
                     max_pool,
                     2,

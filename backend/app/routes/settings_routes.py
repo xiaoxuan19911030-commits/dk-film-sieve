@@ -59,6 +59,16 @@ async def patch_settings(payload: SettingsPatch, request: Request):
             manager.wake()
         except Exception:
             logger.exception("唤醒截图队列失败")
+    scan_manager = getattr(request.app.state, "scan_manager", None)
+    if scan_manager is not None:
+        try:
+            wake_fn = getattr(scan_manager, "wake", None)
+            if callable(wake_fn):
+                wake_fn()
+            elif getattr(scan_manager, "_wake_event", None) is not None:
+                scan_manager._wake_event.set()
+        except Exception:
+            logger.exception("唤醒扫描队列失败")
     changed_screenshot = bool(set(patch) & SCREENSHOT_SETTING_KEYS)
     return {
         **updated,

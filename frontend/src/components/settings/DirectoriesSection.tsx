@@ -132,9 +132,14 @@ export function DirectoriesSection({
       const createdCount = resp.created.length;
       const skippedCount = resp.skipped.length;
       if (createdCount > 0) {
-        const suffix = resp.scan_started ? '，已启动自动扫描' : '';
         const skipNote = skippedCount > 0 ? `（跳过 ${skippedCount} 个重复或重叠项）` : '';
-        toast.success(`已一键添加 ${createdCount} 个目录${suffix}${skipNote}`);
+        if (resp.scan_started) {
+          toast.success(`已一键添加 ${createdCount} 个目录，已启动自动扫描${skipNote}`);
+        } else {
+          toast.success(
+            `已添加 ${createdCount} 个目录${skipNote}；可继续添加目录或修改设置，完成后到「未分类」首页点击「开始」即可扫描并截图`,
+          );
+        }
         setBrowserOpen(false);
         await load();
         onChanged();
@@ -173,7 +178,7 @@ export function DirectoriesSection({
         path: p,
         name: folderBasename(p),
       }));
-      await createDirectoriesBatch(picked, true);
+      await createDirectoriesBatch(picked, false);
     } catch (err) {
       toast.error(errorMessage(err, '打开系统文件夹选择窗口失败'));
     }
@@ -362,6 +367,15 @@ export function DirectoriesSection({
         </div>
       }
     >
+      {settings.screenshots_paused ? (
+        <div className="notice notice--info" role="status">
+          <IconInfo size={16} />
+          <span>
+            当前后台扫描与截图已暂停：你可以先连续添加多个文件夹、设置排除子目录或改好「缓存与存储」保存盘符；全部设置完成后回到「未分类」首页点击「开始」即可启动。
+          </span>
+        </div>
+      ) : null}
+
       {!desktopMode && guideTab !== 'none' ? (() => {
         const cleanHost = (nasHostPath.trim() || '/vol1/1000/影视').replace(/\/+$/, '');
         const nasVolumeLine = `- "${cleanHost}:/media${nasReadOnly ? ':ro' : ''}"`;

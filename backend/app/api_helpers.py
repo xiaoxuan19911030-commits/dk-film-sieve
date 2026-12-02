@@ -241,6 +241,7 @@ def _screenshot_engine_status(request) -> dict[str, Any]:
     # Stats 只暴露适合轮询的轻量字段；缓存由 DB 统计，避免每次请求扫盘。
     return {
         "running": bool(status.get("running")),
+        "paused": bool(status.get("paused", False)),
         "ffmpeg_ok": bool(status.get("ffmpeg_ok")),
         "webp_supported": bool(status.get("webp_supported", True)),
         "concurrency": int(status.get("concurrency") or 0),
@@ -267,9 +268,12 @@ def build_stats(request=None) -> dict[str, Any]:
             except Exception:  # 状态接口绝不能因后台异常 500
                 logger.exception("读取扫描状态失败")
                 scan = {"running": False, "phase": "idle", "error": "扫描状态暂不可用"}
+    dirs_count = int(db.get_conn().execute("SELECT COUNT(*) FROM directories").fetchone()[0])
     return {
         "version": config.APP_VERSION,
         "counts": counts,
+        "directories_count": dirs_count,
+        "screenshots_paused": bool(settings.get("screenshots_paused", False)),
         "trash_bytes": get_trash_bytes(),
         "screenshots": get_screenshot_status_counts(settings),
         "cache": cache,

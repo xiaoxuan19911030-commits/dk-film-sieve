@@ -1212,6 +1212,14 @@ img {
   color: #fde68a;
 }
 
+.notice--info {
+  border-color: rgba(56, 217, 169, 0.28);
+  background: rgba(56, 217, 169, 0.07);
+  color: #a7f3d0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 .notice > svg {
   flex-shrink: 0;
   margin-top: 2px;

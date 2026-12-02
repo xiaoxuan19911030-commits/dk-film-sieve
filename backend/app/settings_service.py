@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "auto_scan_enabled": True,
     "scan_interval_minutes": 30,
     "scan_on_startup": True,
+    "screenshots_paused": False,
     "cache_limit_gb": 20,
     "exclude_dir_names": [],
 }
@@ -34,7 +36,7 @@ INT_RANGES: dict[str, tuple[int, int]] = {
     "scan_interval_minutes": (1, 1440),
     "cache_limit_gb": (0, 10000),
 }
-BOOL_SETTINGS = {"auto_scan_enabled", "scan_on_startup"}
+BOOL_SETTINGS = {"auto_scan_enabled", "scan_on_startup", "screenshots_paused"}
 LIST_STR_SETTINGS = {"exclude_dir_names"}
 IGNORED_LEGACY_KEYS = {"screenshot_width"}
 SETTING_KEYS = set(DEFAULT_SETTINGS)
@@ -158,11 +160,19 @@ def save_settings(patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def ensure_default_settings() -> None:
+    conn = db.get_conn()
     existing = {
         row["key"]
-        for row in db.get_conn().execute("SELECT key FROM settings").fetchall()
+        for row in conn.execute("SELECT key FROM settings").fetchall()
     }
     missing = {k: v for k, v in DEFAULT_SETTINGS.items() if k not in existing}
+    if (
+        "screenshots_paused" in missing
+        and os.environ.get("DK_INITIAL_PAUSED", "").strip().lower() in {"1", "true", "yes"}
+    ):
+        movie_count = int(conn.execute("SELECT COUNT(*) FROM movies").fetchone()[0])
+        if movie_count == 0:
+            missing["screenshots_paused"] = True
     if missing:
         save_settings(missing)
 

@@ -567,6 +567,7 @@ def main() -> int:
     data_dir.mkdir(parents=True, exist_ok=True)
     port = _pick_free_port(18686)
     _configure_env(exe_dir, bundle_dir, data_dir, port)
+    os.environ["DK_INITIAL_PAUSED"] = "1"
 
     server, thread = _start_uvicorn(port)
     url = f"http://127.0.0.1:{port}"
