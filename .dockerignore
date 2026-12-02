@@ -1,0 +1,66 @@
+# Docker 构建上下文排除清单：只把构建真正需要的内容发给 Docker 守护进程。
+# 说明：Dockerfile 只复制 frontend/、backend/requirements.txt、backend/app、VERSION。
+# 若后续新增构建所需文件，请确认它没有被下面的规则排除。
+
+# 版本控制与本地配置
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Python 虚拟环境与缓存
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.egg-info
+
+# Node 依赖与前端构建产物（镜像内会重新构建 frontend/dist）
+**/node_modules
+frontend/dist
+frontend/.vite
+npm-debug.log*
+
+# 运行数据、媒体、开发数据（绝不进镜像）
+data
+media
+.dev-data
+.dev-media
+*.db
+*.db-wal
+*.db-shm
+*.log
+logs
+
+# 测试、QA、文档、开发脚本（镜像不需要）
+qa
+docs
+scripts
+tests
+backend/tests
+testdata
+test-data
+samples
+
+# 测试视频等大文件
+**/*.mp4
+**/*.mkv
+**/*.avi
+**/*.mov
+**/*.wmv
+**/*.flv
+**/*.m2ts
+**/*.m4v
+**/*.webm
+**/*.rmvb
+
+# 编辑器/系统杂项
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+desktop.ini

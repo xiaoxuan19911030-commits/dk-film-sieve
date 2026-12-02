@@ -1,0 +1,67 @@
+# DK 影片快筛 — Docker Compose 部署文件（适配飞牛 fnOS / Linux）
+#
+# 使用前：
+#   1. 复制 .env.example 为 .env，修改 APP_PASSWORD 与宿主机路径
+#   2. docker compose up -d --build
+#   3. 浏览器访问 http://NAS-IP:${APP_PORT}（默认 8686）
+#
+# 桌面端（Windows / macOS Docker Desktop）请优先使用：docker-compose.desktop.yml
+#
+# 重要提示（推荐直接挂载总父目录到 /media）：
+#   - 最简单做法：把总媒体目录挂载到 /media，例如：
+#       - "${MOVIES_ROOT:-./media}:/media"
+#   - 多硬盘 / 多共享目录时，按真实目录名挂到 /media/<名称> 下：
+#       - "/vol1/1000/电影:/media/电影"
+#       - "/vol2/1000/短视频:/media/短视频:ro"   # 只读浏览，禁止删除源文件
+#   - 挂好后直接在网页「设置 → 浏览并批量添加媒体目录」勾选导入，支持一键全选添加。
+#   - 如需匹配 NAS/Linux 非 root 账号权限，可在 environment 启用 PUID/PGID/UMASK。
+
+services:
+  dk-film-sieve:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dk-film-sieve:latest
+    container_name: dk-film-sieve
+    restart: unless-stopped
+
+    ports:
+      - "${APP_PORT:-8686}:8080"
+
+    environment:
+      APP_PASSWORD: "${APP_PASSWORD:?请先在 .env 中设置 APP_PASSWORD（登录密码）}"
+      SESSION_SECRET: "${SESSION_SECRET:-}"
+      TZ: "${TZ:-Asia/Shanghai}"
+      DATA_DIR: /data
+      MEDIA_ROOT: /media
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      # 可选：以指定 UID/GID 运行（飞牛/群晖/Linux 常为 1000:1000，留空则默认 root）
+      # PUID: "${PUID:-1000}"
+      # PGID: "${PGID:-1000}"
+      # UMASK: "${UMASK:-022}"
+      # 可选：手动覆盖根据 CPU/内存自动探测的截图并发上限
+      # MAX_SCREENSHOT_CONCURRENCY: "8"
+
+    volumes:
+      # 应用数据：数据库 app.db、WebP/JPEG 截图缓存、日志、会话密钥。必须持久化。
+      - "${DATA_DIR:-./data}:/data"
+      # 媒体总父目录（挂载到 /media 后，网页可直接一键浏览并批量添加子目录或根目录本身）：
+      - "${MOVIES_ROOT:-./media}:/media"
+      # 如有多块磁盘或共享目录，按真实目录名继续追加挂载到 /media/<名称> 下：
+      # - "/vol2/1000/电影:/media/电影"
+      # - "/vol3/1000/短视频:/media/短视频:ro"
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    stop_grace_period: 30s

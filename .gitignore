@@ -1,0 +1,64 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.venv-desktop/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ===== Node / 前端 =====
+node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+# package-lock.json 必须提交，用于 Docker 内 npm ci 可复现构建，不要忽略。
+
+# ===== 运行数据（数据库、截图缓存、日志，绝不提交）=====
+/data/
+/.dev-data/
+/.dev-media/
+/media/
+*.db
+*.db-wal
+*.db-shm
+/app-data/
+
+# ===== 环境变量与凭据 =====
+.env
+.env.*
+!.env.example
+docker-compose.desktop.local.yml
+desktop-mounts.json
+
+# ===== 构建产物、QA 与安装发布包 =====
+dist/
+build/
+*.spec
+desktop/icon.ico
+desktop/installed.flag
+*.log
+logs/
+qa/
+.qa-output/
+qa-output/
+release/*.tar
+release/*.tar.gz
+release/*.sha256
+release/*.exe
+release/*.zip
+
+# ===== 编辑器 / 系统 =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~

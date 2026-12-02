@@ -1,0 +1,33 @@
+# DK 影片快筛 — NAS / 飞牛 fnOS Docker Compose 通用部署模板
+# 用法：Docker → Compose → 新建项目 → 粘贴本内容 → 把下面的宿主机路径与密码改成你自己的 → 启动。
+#
+# 推荐只挂一次总父目录到 /media（例如 /vol1/1000/影视:/media），
+# 启动后在网页点击「浏览并批量添加媒体目录」即可直接勾选所有子文件夹（或点「一键添加全部目录」）。
+# 默认读写挂载支持在「不保留」页物理删除源文件；若只想安全预览不删文件，末尾加 :ro。
+
+services:
+  dk-film-sieve:
+    image: dk-film-sieve:latest
+    container_name: dk-film-sieve
+    restart: unless-stopped
+    ports:
+      - "8686:8080"
+    environment:
+      # 局域网自用，请务必修改为你自己的密码
+      APP_PASSWORD: "CHANGE_ME_password"
+      DATA_DIR: "/data"
+      MEDIA_ROOT: "/media"
+      TZ: "Asia/Shanghai"
+      COOKIE_SECURE: "false"
+      # 可选：若不想容器以 root 运行，取消注释并填入你的 NAS 用户 UID/GID（常见为 1000）
+      # PUID: "1000"
+      # PGID: "1000"
+      # UMASK: "022"
+    volumes:
+      # 存数据库、WebP/JPEG 截图缓存、设置；请务必持久化保留
+      - "/vol1/1000/docker/dk-film-sieve/data:/data"
+      # 影片总父目录（一次性挂载到 /media，读写权限）
+      - "/vol1/1000/影视:/media"
+      # 如有多块存储空间或共享文件夹，按真实名字继续挂到 /media/<目录名> 下：
+      # - "/vol2/1000/短视频:/media/短视频"
+      # - "/vol2/1000/珍藏:/media/珍藏:ro"

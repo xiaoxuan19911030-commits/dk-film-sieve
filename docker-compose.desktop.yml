@@ -1,0 +1,62 @@
+# DK 影片快筛 — 桌面端 Docker Desktop（Windows / macOS）部署模板
+#
+# 最简单用法（推荐给所有桌面端用户，无需手改 YAML）：
+#   - Windows：直接双击根目录「桌面一键配置启动.bat」（弹出系统选文件夹窗口自动授权+生成配置并启动）
+#   - macOS / Linux：终端运行 ./scripts/setup-desktop.sh
+#
+# 手动用法：
+#   1. 复制 .env.example 为 .env，修改 APP_PASSWORD 与 DATA_DIR
+#   2. 根据你的实际盘符/目录修改下面 volumes 左侧路径（建议保留右侧真实文件夹名）
+#   3. 启动：docker compose -f docker-compose.desktop.yml up -d --build
+#   4. 浏览器打开：http://127.0.0.1:8686
+#
+# 授权与权限注意事项（非常重要）：
+#   - Windows：在 Docker Desktop → Settings → Resources → File Sharing 添加需要挂载的盘符/文件夹；
+#              使用 WSL2 后端时请使用正斜杠路径，例如 D:/Movies:/media/电影
+#   - macOS：若挂载外接移动硬盘（/Volumes/...），需在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」
+#            中授权 Docker，同时在 Docker Desktop File Sharing 中添加 /Volumes
+#   - 只想筛选浏览、禁止物理删文件的目录可在末尾加 :ro（如 D:/Archive:/media/归档:ro）
+
+services:
+  dk-film-sieve:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dk-film-sieve:latest
+    container_name: dk-film-sieve
+    restart: unless-stopped
+
+    ports:
+      - "${APP_PORT:-8686}:8080"
+
+    environment:
+      APP_PASSWORD: "${APP_PASSWORD:?请先在 .env 中设置 APP_PASSWORD（登录密码）}"
+      SESSION_SECRET: "${SESSION_SECRET:-}"
+      TZ: "${TZ:-Asia/Shanghai}"
+      DATA_DIR: /data
+      MEDIA_ROOT: /media
+      COOKIE_SECURE: "false"
+
+    volumes:
+      # 应用数据目录（Windows 示例：D:/dk-film-sieve/data:/data；macOS 示例：~/dk-film-sieve/data:/data）
+      - "${DATA_DIR:-./data}:/data"
+      # 影片总目录（直接挂到 /media；多盘符/多文件夹请用根目录「桌面一键配置启动.bat」或按 /media/<名称> 追加）：
+      - "${MOVIES_ROOT:-./media}:/media"
+      # 更多目录示例（取消注释并改成你自己的路径）：
+      # - "D:/Movies:/media/电影"
+      # - "E:/Clips:/media/短视频"
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    stop_grace_period: 30s
